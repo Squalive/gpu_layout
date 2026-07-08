@@ -1,7 +1,6 @@
 #![no_std]
 
 extern crate alloc;
-extern crate self as gpu_layout;
 #[cfg(feature = "std")]
 extern crate std;
 
@@ -264,24 +263,36 @@ use if_pod_and_little_endian;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate as gpu_layout;
     use alloc::vec::Vec;
+    use core::marker::PhantomData;
+
+    #[derive(Debug, GpuLayout, PartialEq)]
+    struct Test {
+        a: u32,
+        ar: [f32; 4],
+        #[layout(ignore)]
+        marker: PhantomData<fn() -> f32>,
+    }
 
     #[test]
     fn derive_check() {
-        #[derive(Debug, GpuLayout, PartialEq)]
-        struct Test {
-            a: u32,
-            ar: [f32; 4],
-        }
-
-        let test = Test { a: 0, ar: [0.0; 4] };
+        let test = Test {
+            a: 0,
+            ar: [0.0; 4],
+            marker: PhantomData,
+        };
 
         let mut buf = Vec::<u8>::new();
         let mut writer = Writer::new::<Std140, _>(&test, &mut buf, 0).unwrap();
         WriteInto::write_into(&test, &mut writer);
 
         let mut reader = Reader::new::<Std140, Test>(&buf, 0).unwrap();
-        let mut anot = Test { a: 1, ar: [0.2; 4] };
+        let mut anot = Test {
+            a: 1,
+            ar: [0.2; 4],
+            marker: PhantomData,
+        };
         ReadFrom::read_from(&mut anot, &mut reader);
 
         assert_eq!(test, anot);

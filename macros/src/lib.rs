@@ -4,7 +4,13 @@ use proc_macro2::Span;
 use quote::quote;
 use syn::{Data, DataStruct, DeriveInput, Field, Fields, FieldsNamed, parse_macro_input};
 
-#[proc_macro_derive(GpuLayout)]
+const LAYOUT: &str = "layout";
+
+mod kw {
+    syn::custom_keyword!(ignore);
+}
+
+#[proc_macro_derive(GpuLayout, attributes(layout))]
 pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
 
@@ -16,10 +22,20 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
     let field_datas: Vec<_> = fields
         .named
         .iter()
-        .map(|field| FieldData {
-            field: field.clone(),
-            size: None,
-            alignment: None,
+        .filter_map(|field| {
+            for attr in field.attrs.iter() {
+                if attr.path().is_ident(LAYOUT) {
+                    if attr.parse_args::<kw::ignore>().is_ok() {
+                        return None;
+                    }
+                }
+            }
+
+            Some(FieldData {
+                field: field.clone(),
+                size: None,
+                alignment: None,
+            })
         })
         .collect();
 
@@ -35,7 +51,7 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
 
             let padding = {
                 let i = proc_macro2::Literal::usize_suffixed(i);
-                quote! { <Self as ::gpu_layout::GpuLayout<Layout>>::METADATA.padding(#i) }
+                quote! { <Self as gpu_layout::GpuLayout<Layout>>::METADATA.padding(#i) }
             };
 
             let main = get_main(ident);
@@ -57,12 +73,12 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
         &field_datas,
         |ident| {
             quote! {
-                ::gpu_layout::WriteInto::<Layout>::write_into(&self.#ident, writer);
+                gpu_layout::WriteInto::<Layout>::write_into(&self.#ident, writer);
             }
         },
         |padding| {
             quote! {
-                ::gpu_layout::Writer::advance(writer, #padding as ::core::primitive::usize);
+                gpu_layout::Writer::advance(writer, #padding as ::core::primitive::usize);
             }
         },
     );
@@ -71,12 +87,12 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
         &field_datas,
         |ident| {
             quote! {
-                ::gpu_layout::ReadFrom::<Layout>::read_from(&mut self.#ident, reader);
+                gpu_layout::ReadFrom::<Layout>::read_from(&mut self.#ident, reader);
             }
         },
         |padding| {
             quote! {
-                ::gpu_layout::Reader::advance(reader, #padding as ::core::primitive::usize);
+                gpu_layout::Reader::advance(reader, #padding as ::core::primitive::usize);
             }
         },
     );
@@ -92,24 +108,24 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
     quote! {
         #std140_derive
 
-        impl #impl_generics ::gpu_layout::WriteInto<Layout> for #name #ty_generics
+        impl #impl_generics gpu_layout::WriteInto<Layout> for #name #ty_generics
 		where
-			Self: ::gpu_layout::GpuLayout<Layout, ExtraMetadata = ::gpu_layout::StructMetadata<#num_of_fields>>,
-			#( for<'__> #field_types: ::gpu_layout::WriteInto<Layout>, )*
+			Self: gpu_layout::GpuLayout<Layout, ExtraMetadata = gpu_layout::StructMetadata<#num_of_fields>>,
+			#( for<'__> #field_types: gpu_layout::WriteInto<Layout>, )*
 		{
 			#[inline]
-			fn write_into<B: ::gpu_layout::BufferMut>(&self, writer: &mut ::gpu_layout::Writer<B>) {
+			fn write_into<B: gpu_layout::BufferMut>(&self, writer: &mut gpu_layout::Writer<B>) {
 				#( #write_info_buffer_body )*
 			}
 		}
 
-		impl #impl_generics ::gpu_layout::ReadFrom<Layout> for #name #ty_generics
+		impl #impl_generics gpu_layout::ReadFrom<Layout> for #name #ty_generics
 		where
-			Self: ::gpu_layout::GpuLayout<Layout, ExtraMetadata = ::gpu_layout::StructMetadata<#num_of_fields>>,
-			#( for<'__> #field_types_1: ::gpu_layout::ReadFrom<Layout>, )*
+			Self: gpu_layout::GpuLayout<Layout, ExtraMetadata = gpu_layout::StructMetadata<#num_of_fields>>,
+			#( for<'__> #field_types_1: gpu_layout::ReadFrom<Layout>, )*
 		{
 			#[inline]
-			fn read_from<B: ::gpu_layout::BufferRef>(&mut self, reader: &mut ::gpu_layout::Reader<B>) {
+			fn read_from<B: gpu_layout::BufferRef>(&mut self, reader: &mut gpu_layout::Reader<B>) {
 				#( #read_from_buffer_body )*
 			}
 		}
@@ -140,10 +156,10 @@ impl FieldData {
     fn alignment(&self, layout: &proc_macro2::TokenStream) -> proc_macro2::TokenStream {
         if let Some((alignment, _)) = self.alignment {
             let alignment = proc_macro2::Literal::u64_suffixed(alignment as _);
-            quote! { ::gpu_layout::AlignmentValue::new(#alignment) }
+            quote! { gpu_layout::AlignmentValue::new(#alignment) }
         } else {
             let ty = &self.field.ty;
-            quote! { <#ty as ::gpu_layout::GpuLayout<#layout>>::METADATA.alignment() }
+            quote! { <#ty as gpu_layout::GpuLayout<#layout>>::METADATA.alignment() }
         }
     }
 
@@ -153,7 +169,7 @@ impl FieldData {
             quote! { #size }
         } else {
             let ty = &self.field.ty;
-            quote! { <#ty as ::gpu_layout::GpuLayout<#layout>>::METADATA.min_size().0.get() }
+            quote! { <#ty as gpu_layout::GpuLayout<#layout>>::METADATA.min_size().0.get() }
         }
     }
 
@@ -163,7 +179,7 @@ impl FieldData {
             quote! { #size }
         } else {
             let ty = &self.field.ty;
-            quote! { <#ty as ::gpu_layout::GpuLayout<#layout>>::METADATA.min_size().get() }
+            quote! { <#ty as gpu_layout::GpuLayout<#layout>>::METADATA.min_size().get() }
         }
     }
 
@@ -171,8 +187,7 @@ impl FieldData {
         self.size.as_ref().map(|(size, _)| {
             let size = proc_macro2::Literal::u64_suffixed(*size as u64);
             let ty = &self.field.ty;
-            let original_size =
-                quote! { <#ty as ::gpu_layout::GpuLayoutSize<#layout>>::SIZE.get() };
+            let original_size = quote! { <#ty as gpu_layout::GpuLayoutSize<#layout>>::SIZE.get() };
             quote! { #size.saturating_sub(#original_size) }
         })
     }

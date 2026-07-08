@@ -6,7 +6,7 @@ use crate::FieldData;
 pub(super) fn derive(input: &DeriveInput, field_datas: &[FieldData]) -> proc_macro2::TokenStream {
     let last_field_index = field_datas.len() - 1;
 
-    let layout_ts = quote! { ::gpu_layout::Std140 };
+    let layout_ts = quote! { gpu_layout::Std140 };
 
     let num_of_fields = &proc_macro2::Literal::usize_suffixed(field_datas.len());
 
@@ -64,30 +64,30 @@ pub(super) fn derive(input: &DeriveInput, field_datas: &[FieldData]) -> proc_mac
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
 
     quote! {
-        impl #impl_generics ::gpu_layout::GpuLayout<#layout_ts> for #name #ty_generics #where_clause
+        impl #impl_generics gpu_layout::GpuLayout<#layout_ts> for #name #ty_generics #where_clause
         where
-            #( #all_other: ::gpu_layout::GpuLayout<#layout_ts> + ::gpu_layout::GpuLayoutSize<#layout_ts>, )*
-            #last_field_type: ::gpu_layout::GpuLayout<#layout_ts>
+            #( #all_other: gpu_layout::GpuLayout<#layout_ts> + gpu_layout::GpuLayoutSize<#layout_ts>, )*
+            #last_field_type: gpu_layout::GpuLayout<#layout_ts>
         {
-            type ExtraMetadata = ::gpu_layout::StructMetadata<#num_of_fields>;
-            const METADATA: ::gpu_layout::Metadata<Self::ExtraMetadata> = {
-                let struct_alignment = ::gpu_layout::AlignmentValue::max([ #( #alignments, )* ]);
+            type ExtraMetadata = gpu_layout::StructMetadata<#num_of_fields>;
+            const METADATA: gpu_layout::Metadata<Self::ExtraMetadata> = {
+                let struct_alignment = gpu_layout::AlignmentValue::max([ #( #alignments, )* ]);
 
                 let extra = {
                     let mut paddings = [0; #num_of_fields];
                     let mut offsets = [0; #num_of_fields];
                     let mut offset = 0;
                     #( #paddings )*
-                    ::gpu_layout::StructMetadata { offsets, paddings }
+                    gpu_layout::StructMetadata { offsets, paddings }
                 };
 
                 let min_size = {
                     let mut offset = extra.offsets[#num_of_fields - 1];
                     offset += #last_field_min_size;
-                    ::gpu_layout::SizeValue::new(struct_alignment.round_up(offset))
+                    gpu_layout::SizeValue::new(struct_alignment.round_up(offset))
                 };
 
-                ::gpu_layout::Metadata {
+                gpu_layout::Metadata {
                     alignment: struct_alignment,
                     min_size,
                     is_pod: false,
@@ -96,9 +96,9 @@ pub(super) fn derive(input: &DeriveInput, field_datas: &[FieldData]) -> proc_mac
             };
         }
 
-        impl #impl_generics ::gpu_layout::GpuLayoutSize<#layout_ts> for #name #ty_generics #where_clause
+        impl #impl_generics gpu_layout::GpuLayoutSize<#layout_ts> for #name #ty_generics #where_clause
         where
-            #( #field_types: ::gpu_layout::GpuLayoutSize<#layout_ts>, )*
+            #( #field_types: gpu_layout::GpuLayoutSize<#layout_ts>, )*
         {}
     }
 }
