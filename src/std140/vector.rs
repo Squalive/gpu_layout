@@ -35,30 +35,38 @@ macro_rules! impl_vector {
 
         impl $crate::WriteInto<$crate::Std140> for $type {
             #[inline]
-            fn write_into<B: $crate::BufferMut>(&self, writer: &mut $crate::Writer<B>) {
+            fn write_into<B: $crate::BufferMut>(
+                &self,
+                writer: &mut $crate::Writer<B>,
+            ) -> Result<(), $crate::AccessError> {
                 let ptr = self.as_ref().as_ptr() as *const u8;
                 let byte_slice: &[u8] =
                     unsafe { core::slice::from_raw_parts(ptr, size_of::<Self>()) };
-                writer.write_slice(byte_slice);
+                writer.write_slice(byte_slice)
             }
         }
 
         impl $crate::ReadFrom<$crate::Std140> for $type {
             #[inline]
-            fn read_from<B: $crate::BufferRef>(&mut self, reader: &mut $crate::Reader<B>) {
+            fn read_from<B: $crate::BufferRef>(
+                &mut self,
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<(), $crate::AccessError> {
                 let ptr = self.as_mut().as_ptr() as *mut u8;
                 let byte_slice: &mut [u8] =
                     unsafe { core::slice::from_raw_parts_mut(ptr, size_of::<Self>()) };
-                reader.read_slice(byte_slice);
+                reader.read_slice(byte_slice)
             }
         }
 
         impl $crate::CreateFrom<$crate::Std140> for $type {
             #[inline]
-            fn create_from<B: $crate::BufferRef>(reader: &mut $crate::Reader<B>) -> Self {
+            fn create_from<B: $crate::BufferRef>(
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<Self, $crate::AccessError> {
                 let mut data = <$type>::ZERO;
-                $crate::ReadFrom::<$crate::Std140>::read_from(&mut data, reader);
-                data
+                $crate::ReadFrom::<$crate::Std140>::read_from(&mut data, reader)?;
+                Ok(data)
             }
         }
     };

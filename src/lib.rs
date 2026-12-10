@@ -284,8 +284,8 @@ mod tests {
         };
 
         let mut buf = Vec::<u8>::new();
-        let mut writer = Writer::new::<Std140, _>(&test, &mut buf, 0).unwrap();
-        WriteInto::write_into(&test, &mut writer);
+        let mut writer = Writer::new(&mut buf, 0);
+        writer.write_layout(&test).unwrap();
 
         let mut reader = Reader::new::<Std140, Test>(&buf, 0).unwrap();
         let mut anot = Test {
@@ -293,7 +293,7 @@ mod tests {
             ar: [0.2; 4],
             marker: PhantomData,
         };
-        ReadFrom::read_from(&mut anot, &mut reader);
+        ReadFrom::read_from(&mut anot, &mut reader).unwrap();
 
         assert_eq!(test, anot);
     }

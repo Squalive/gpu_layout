@@ -42,28 +42,36 @@ macro_rules! impl_matrix {
 
         impl $crate::WriteInto<$crate::Std140> for $type {
             #[inline]
-            fn write_into<B: $crate::BufferMut>(&self, writer: &mut $crate::Writer<B>) {
+            fn write_into<B: $crate::BufferMut>(
+                &self,
+                writer: &mut $crate::Writer<B>,
+            ) -> Result<(), $crate::AccessError> {
                 <[$el_ty; $r] as $crate::WriteInto<$crate::Std140>>::write_into(
                     &unsafe { *(self.as_ref().as_ptr() as *const [$el_ty; $r]) },
                     writer,
-                );
+                )
             }
         }
 
         impl $crate::ReadFrom<$crate::Std140> for $type {
             #[inline]
-            fn read_from<B: $crate::BufferRef>(&mut self, reader: &mut $crate::Reader<B>) {
+            fn read_from<B: $crate::BufferRef>(
+                &mut self,
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<(), $crate::AccessError> {
                 let array = &mut unsafe { *(self.as_mut().as_mut_ptr() as *mut [$el_ty; $r]) };
-                <[$el_ty; $r] as $crate::ReadFrom<$crate::Std140>>::read_from(array, reader);
+                <[$el_ty; $r] as $crate::ReadFrom<$crate::Std140>>::read_from(array, reader)
             }
         }
 
         impl $crate::CreateFrom<$crate::Std140> for $type {
             #[inline]
-            fn create_from<B: $crate::BufferRef>(reader: &mut $crate::Reader<B>) -> Self {
+            fn create_from<B: $crate::BufferRef>(
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<Self, $crate::AccessError> {
                 let array =
-                    <[$el_ty; $r] as $crate::CreateFrom<$crate::Std140>>::create_from(reader);
-                unsafe { *(array.as_ptr() as *const $type) }
+                    <[$el_ty; $r] as $crate::CreateFrom<$crate::Std140>>::create_from(reader)?;
+                Ok(unsafe { *(array.as_ptr() as *const $type) })
             }
         }
     };

@@ -73,7 +73,7 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
         &field_datas,
         |ident| {
             quote! {
-                gpu_layout::WriteInto::<Layout>::write_into(&self.#ident, writer);
+                gpu_layout::WriteInto::<Layout>::write_into(&self.#ident, writer)?;
             }
         },
         |padding| {
@@ -87,7 +87,7 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
         &field_datas,
         |ident| {
             quote! {
-                gpu_layout::ReadFrom::<Layout>::read_from(&mut self.#ident, reader);
+                gpu_layout::ReadFrom::<Layout>::read_from(&mut self.#ident, reader)?;
             }
         },
         |padding| {
@@ -114,8 +114,9 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
 			#( for<'__> #field_types: gpu_layout::WriteInto<Layout>, )*
 		{
 			#[inline]
-			fn write_into<B: gpu_layout::BufferMut>(&self, writer: &mut gpu_layout::Writer<B>) {
+			fn write_into<B: gpu_layout::BufferMut>(&self, writer: &mut gpu_layout::Writer<B>) -> ::core::result::Result<(), gpu_layout::AccessError> {
 				#( #write_info_buffer_body )*
+				Ok(())
 			}
 		}
 
@@ -125,8 +126,9 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
 			#( for<'__> #field_types_1: gpu_layout::ReadFrom<Layout>, )*
 		{
 			#[inline]
-			fn read_from<B: gpu_layout::BufferRef>(&mut self, reader: &mut gpu_layout::Reader<B>) {
+			fn read_from<B: gpu_layout::BufferRef>(&mut self, reader: &mut gpu_layout::Reader<B>) -> ::core::result::Result<(), gpu_layout::AccessError> {
 				#( #read_from_buffer_body )*
+				Ok(())
 			}
 		}
     }

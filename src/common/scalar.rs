@@ -26,22 +26,31 @@ macro_rules! impl_for_pod {
 
         impl<Layout> $crate::WriteInto<Layout> for $type {
             #[inline]
-            fn write_into<B: $crate::BufferMut>(&self, writer: &mut $crate::Writer<B>) {
-                writer.write(&<$type>::to_le_bytes(*self));
+            fn write_into<B: $crate::BufferMut>(
+                &self,
+                writer: &mut $crate::Writer<B>,
+            ) -> Result<(), $crate::AccessError> {
+                writer.write(&<$type>::to_le_bytes(*self))
             }
         }
 
         impl<Layout> $crate::ReadFrom<Layout> for $type {
             #[inline]
-            fn read_from<B: $crate::BufferRef>(&mut self, reader: &mut $crate::Reader<B>) {
-                *self = <$type>::from_le_bytes(*reader.read());
+            fn read_from<B: $crate::BufferRef>(
+                &mut self,
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<(), $crate::AccessError> {
+                *self = <$type>::from_le_bytes(*reader.read()?);
+                Ok(())
             }
         }
 
         impl<Layout> $crate::CreateFrom<Layout> for $type {
             #[inline]
-            fn create_from<B: $crate::BufferRef>(reader: &mut $crate::Reader<B>) -> Self {
-                <$type>::from_le_bytes(*reader.read())
+            fn create_from<B: $crate::BufferRef>(
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<Self, $crate::AccessError> {
+                Ok(<$type>::from_le_bytes(*reader.read()?))
             }
         }
     };
@@ -57,23 +66,34 @@ macro_rules! impl_for_non_zero_option {
 
         impl<Layout> $crate::WriteInto<Layout> for Option<$type> {
             #[inline]
-            fn write_into<B: $crate::BufferMut>(&self, writer: &mut $crate::Writer<B>) {
+            fn write_into<B: $crate::BufferMut>(
+                &self,
+                writer: &mut $crate::Writer<B>,
+            ) -> Result<(), $crate::AccessError> {
                 let value = self.map(|num| num.get()).unwrap_or(0);
-                $crate::WriteInto::<Layout>::write_into(&value, writer);
+                $crate::WriteInto::<Layout>::write_into(&value, writer)
             }
         }
 
         impl<Layout> $crate::ReadFrom<Layout> for Option<$type> {
             #[inline]
-            fn read_from<B: $crate::BufferRef>(&mut self, reader: &mut $crate::Reader<B>) {
-                *self = <$type>::new($crate::CreateFrom::<Layout>::create_from(reader));
+            fn read_from<B: $crate::BufferRef>(
+                &mut self,
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<(), $crate::AccessError> {
+                *self = <$type>::new($crate::CreateFrom::<Layout>::create_from(reader)?);
+                Ok(())
             }
         }
 
         impl<Layout> $crate::CreateFrom<Layout> for Option<$type> {
             #[inline]
-            fn create_from<B: $crate::BufferRef>(reader: &mut $crate::Reader<B>) -> Self {
-                <$type>::new($crate::CreateFrom::<Layout>::create_from(reader))
+            fn create_from<B: $crate::BufferRef>(
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<Self, $crate::AccessError> {
+                Ok(<$type>::new($crate::CreateFrom::<Layout>::create_from(
+                    reader,
+                )?))
             }
         }
     };
@@ -88,22 +108,30 @@ macro_rules! impl_for_wrapper {
 
         impl<Layout> $crate::WriteInto<Layout> for $type {
             #[inline]
-            fn write_into<B: $crate::BufferMut>(&self, writer: &mut $crate::Writer<B>) {
-                $crate::WriteInto::<Layout>::write_into(&self.0, writer);
+            fn write_into<B: $crate::BufferMut>(
+                &self,
+                writer: &mut $crate::Writer<B>,
+            ) -> Result<(), $crate::AccessError> {
+                $crate::WriteInto::<Layout>::write_into(&self.0, writer)
             }
         }
 
         impl<Layout> $crate::ReadFrom<Layout> for $type {
             #[inline]
-            fn read_from<B: $crate::BufferRef>(&mut self, reader: &mut $crate::Reader<B>) {
-                $crate::ReadFrom::<Layout>::read_from(&mut self.0, reader);
+            fn read_from<B: $crate::BufferRef>(
+                &mut self,
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<(), $crate::AccessError> {
+                $crate::ReadFrom::<Layout>::read_from(&mut self.0, reader)
             }
         }
 
         impl<Layout> $crate::CreateFrom<Layout> for $type {
             #[inline]
-            fn create_from<B: $crate::BufferRef>(reader: &mut $crate::Reader<B>) -> Self {
-                Wrapping($crate::CreateFrom::<Layout>::create_from(reader))
+            fn create_from<B: $crate::BufferRef>(
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<Self, $crate::AccessError> {
+                Ok(Wrapping($crate::CreateFrom::<Layout>::create_from(reader)?))
             }
         }
     };
@@ -118,22 +146,32 @@ macro_rules! impl_for_atomic {
 
         impl<Layout> $crate::WriteInto<Layout> for $type {
             #[inline]
-            fn write_into<B: $crate::BufferMut>(&self, writer: &mut $crate::Writer<B>) {
+            fn write_into<B: $crate::BufferMut>(
+                &self,
+                writer: &mut $crate::Writer<B>,
+            ) -> Result<(), $crate::AccessError> {
                 let value = self.load(::core::sync::atomic::Ordering::Relaxed);
-                $crate::WriteInto::<Layout>::write_into(&value, writer);
+                $crate::WriteInto::<Layout>::write_into(&value, writer)
             }
         }
 
         impl<Layout> $crate::ReadFrom<Layout> for $type {
             #[inline]
-            fn read_from<B: $crate::BufferRef>(&mut self, reader: &mut $crate::Reader<B>) {
-                $crate::ReadFrom::<Layout>::read_from(self.get_mut(), reader);
+            fn read_from<B: $crate::BufferRef>(
+                &mut self,
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<(), $crate::AccessError> {
+                $crate::ReadFrom::<Layout>::read_from(self.get_mut(), reader)
             }
         }
 
         impl<Layout> $crate::CreateFrom<Layout> for $type {
-            fn create_from<B: $crate::BufferRef>(reader: &mut $crate::Reader<B>) -> Self {
-                <$type>::new($crate::CreateFrom::<Layout>::create_from(reader))
+            fn create_from<B: $crate::BufferRef>(
+                reader: &mut $crate::Reader<B>,
+            ) -> Result<Self, $crate::AccessError> {
+                Ok(<$type>::new($crate::CreateFrom::<Layout>::create_from(
+                    reader,
+                )?))
             }
         }
     };
