@@ -73,6 +73,7 @@ pub(super) fn derive(input: &DeriveInput, field_datas: &[FieldData]) -> proc_mac
             const METADATA: gpu_layout::Metadata<Self::ExtraMetadata> = {
                 let struct_alignment = gpu_layout::AlignmentValue::max([ #( #alignments, )* ]);
 
+                #[allow(unused_mut, unused_variables)]
                 let extra = {
                     let mut paddings = [0; #num_of_fields];
                     let mut offsets = [0; #num_of_fields];

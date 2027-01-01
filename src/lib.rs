@@ -275,6 +275,21 @@ mod tests {
         marker: PhantomData<fn() -> f32>,
     }
 
+    #[derive(Debug, GpuLayout, PartialEq)]
+    struct UnnamedTest(
+        #[layout(ignore)] PhantomData<fn() -> u32>,
+        u32,
+        #[layout(ignore)] PhantomData<fn() -> i32>,
+        [f32; 4],
+        #[layout(ignore)] PhantomData<fn() -> f32>,
+    );
+
+    #[derive(Debug, GpuLayout, PartialEq)]
+    struct SingleUnnamed(u32);
+
+    #[derive(Debug, GpuLayout, PartialEq)]
+    struct GenericUnnamed<T>(T, u32);
+
     #[test]
     fn derive_check() {
         let test = Test {
@@ -296,5 +311,61 @@ mod tests {
         ReadFrom::read_from(&mut anot, &mut reader).unwrap();
 
         assert_eq!(test, anot);
+    }
+
+    #[test]
+    fn derive_unnamed_check() {
+        let named = Test {
+            a: 42,
+            ar: [1.0, 2.0, 3.0, 4.0],
+            marker: PhantomData,
+        };
+        let unnamed = UnnamedTest(
+            PhantomData,
+            42,
+            PhantomData,
+            [1.0, 2.0, 3.0, 4.0],
+            PhantomData,
+        );
+
+        let named_meta = <Test as GpuLayout<Std140>>::METADATA;
+        let unnamed_meta = <UnnamedTest as GpuLayout<Std140>>::METADATA;
+        assert_eq!(named_meta.alignment, unnamed_meta.alignment);
+        assert_eq!(named_meta.min_size, unnamed_meta.min_size);
+        assert_eq!(named_meta.extra.offsets, unnamed_meta.extra.offsets);
+        assert_eq!(named_meta.extra.paddings, unnamed_meta.extra.paddings);
+
+        let mut named_buf = Vec::<u8>::new();
+        Writer::new(&mut named_buf, 0).write_layout(&named).unwrap();
+
+        let mut unnamed_buf = Vec::<u8>::new();
+        Writer::new(&mut unnamed_buf, 0)
+            .write_layout(&unnamed)
+            .unwrap();
+        assert_eq!(named_buf, unnamed_buf);
+
+        let mut reader = Reader::new::<Std140, UnnamedTest>(&unnamed_buf, 0).unwrap();
+        let mut read_back = UnnamedTest(PhantomData, 0, PhantomData, [0.0; 4], PhantomData);
+        ReadFrom::read_from(&mut read_back, &mut reader).unwrap();
+        assert_eq!(unnamed, read_back);
+    }
+
+    #[test]
+    fn derive_single_and_generic_unnamed_check() {
+        let single = SingleUnnamed(123);
+        let mut buf = Vec::<u8>::new();
+        Writer::new(&mut buf, 0).write_layout(&single).unwrap();
+        let mut reader = Reader::new::<Std140, SingleUnnamed>(&buf, 0).unwrap();
+        let mut read_single = SingleUnnamed(0);
+        ReadFrom::read_from(&mut read_single, &mut reader).unwrap();
+        assert_eq!(single, read_single);
+
+        let generic = GenericUnnamed([1.5_f32, 2.5, 3.5, 4.5], 99);
+        let mut buf = Vec::<u8>::new();
+        Writer::new(&mut buf, 0).write_layout(&generic).unwrap();
+        let mut reader = Reader::new::<Std140, GenericUnnamed<[f32; 4]>>(&buf, 0).unwrap();
+        let mut read_generic = GenericUnnamed([0.0; 4], 0);
+        ReadFrom::read_from(&mut read_generic, &mut reader).unwrap();
+        assert_eq!(generic, read_generic);
     }
 }
