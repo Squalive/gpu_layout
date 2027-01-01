@@ -2,7 +2,8 @@ mod std140;
 
 use proc_macro2::Span;
 use quote::quote;
-use syn::{Data, DataStruct, DeriveInput, Field, Fields, FieldsNamed, parse_macro_input};
+use syn::spanned::Spanned;
+use syn::{Data, DataStruct, DeriveInput, Field, Fields, Index, Member, parse_macro_input};
 
 const LAYOUT: &str = "layout";
 
@@ -14,15 +15,15 @@ mod kw {
 pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
 
-    let fields = match get_named_struct_fields(&input.data) {
+    let fields = match get_struct_fields(&input.data) {
         Ok(f) => f,
         Err(e) => return e.into_compile_error().into(),
     };
 
     let field_datas: Vec<_> = fields
-        .named
         .iter()
-        .filter_map(|field| {
+        .enumerate()
+        .filter_map(|(index, field)| {
             for attr in field.attrs.iter() {
                 if attr.path().is_ident(LAYOUT) {
                     if attr.parse_args::<kw::ignore>().is_ok() {
@@ -31,30 +32,48 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
                 }
             }
 
+            let member = match &field.ident {
+                Some(ident) => Member::Named(ident.clone()),
+                None => Member::Unnamed(Index {
+                    index: index as u32,
+                    span: field.span(),
+                }),
+            };
+
             Some(FieldData {
                 field: field.clone(),
+                member,
                 size: None,
                 alignment: None,
             })
         })
         .collect();
 
+    if field_datas.is_empty() {
+        return syn::Error::new(
+            Span::call_site(),
+            "Only non empty structs with at least one non-ignored field are supported",
+        )
+        .into_compile_error()
+        .into();
+    }
+
     let std140_derive = std140::derive(&input, &field_datas);
 
     fn gen_body<'a>(
         field_datas: &'a [FieldData],
-        get_main: impl Fn(&proc_macro2::Ident) -> proc_macro2::TokenStream + 'a,
+        get_main: impl Fn(&Member) -> proc_macro2::TokenStream + 'a,
         get_padding: impl Fn(proc_macro2::TokenStream) -> proc_macro2::TokenStream + 'a,
     ) -> impl Iterator<Item = proc_macro2::TokenStream> + 'a {
         field_datas.iter().enumerate().map(move |(i, data)| {
-            let ident = data.ident();
+            let member = data.member();
 
             let padding = {
                 let i = proc_macro2::Literal::usize_suffixed(i);
                 quote! { <Self as gpu_layout::GpuLayout<Layout>>::METADATA.padding(#i) }
             };
 
-            let main = get_main(ident);
+            let main = get_main(member);
             let padding = get_padding(padding);
 
             quote! {
@@ -71,9 +90,9 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
 
     let write_info_buffer_body = gen_body(
         &field_datas,
-        |ident| {
+        |member| {
             quote! {
-                gpu_layout::WriteInto::<Layout>::write_into(&self.#ident, writer)?;
+                gpu_layout::WriteInto::<Layout>::write_into(&self.#member, writer)?;
             }
         },
         |padding| {
@@ -85,9 +104,9 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
 
     let read_from_buffer_body = gen_body(
         &field_datas,
-        |ident| {
+        |member| {
             quote! {
-                gpu_layout::ReadFrom::<Layout>::read_from(&mut self.#ident, reader)?;
+                gpu_layout::ReadFrom::<Layout>::read_from(&mut self.#member, reader)?;
             }
         },
         |padding| {
@@ -135,21 +154,22 @@ pub fn derive_gpu_layout(input: proc_macro::TokenStream) -> proc_macro::TokenStr
     .into()
 }
 
-fn get_named_struct_fields(data: &Data) -> syn::Result<&FieldsNamed> {
+fn get_struct_fields(data: &Data) -> syn::Result<&Fields> {
     match data {
         Data::Struct(DataStruct {
-            fields: Fields::Named(fields),
+            fields: fields @ (Fields::Named(_) | Fields::Unnamed(_)),
             ..
-        }) if !fields.named.is_empty() => Ok(fields),
+        }) if !fields.is_empty() => Ok(fields),
         _ => Err(syn::Error::new(
             Span::call_site(),
-            "Only non empty structs with named fields are supported",
+            "Only non empty structs with named or unnamed fields are supported",
         )),
     }
 }
 
 struct FieldData {
     field: Field,
+    member: Member,
     size: Option<(u32, Span)>,
     alignment: Option<(u32, Span)>,
 }
@@ -194,7 +214,7 @@ impl FieldData {
         })
     }
 
-    fn ident(&self) -> &proc_macro2::Ident {
-        self.field.ident.as_ref().unwrap()
+    fn member(&self) -> &Member {
+        &self.member
     }
 }
